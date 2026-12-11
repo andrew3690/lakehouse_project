@@ -1,0 +1,7 @@
+# started | stopped  (homelabctl passes this with -e)
+spark_worker_state: started
+spark_mem: 2g
+spark_cores: 2
+spark_dir: "{{ termux_home }}/spark-{{ spark_version }}-bin-hadoop3"
+spark_url: "https://archive.apache.org/dist/spark/spark-{{ spark_version }}/spark-{{ spark_version }}-bin-hadoop3.tgz"
+spark_java_home: "{{ termux_prefix }}/lib/jvm/java-17-openjdk"

@@ -1,0 +1,53 @@
+---
+# Glances behind Nginx on each phone: http://<phone>:8080/monitor/
+# (was setup_monitor.yml + webserver.yml + fix_nginx.yml + criar_boot.yml).
+- name: Install Nginx, screen and the Rust toolchain (needed to build Glances' web deps)
+  ansible.builtin.command: pkg install -y nginx screen rust binutils
+  register: monitor_pkgs
+  changed_when: "'Setting up' in monitor_pkgs.stdout"
+
+- name: Install Glances web server with pip (can take 5-10 minutes the first time)
+  ansible.builtin.command: pip install glances fastapi uvicorn packaging
+  register: monitor_pip
+  changed_when: "'Successfully installed' in monitor_pip.stdout"
+
+- name: Nginx config (reverse proxy to Glances)
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ termux_prefix }}/etc/nginx/nginx.conf"
+    mode: "0600"
+
+- name: Monitor start script
+  ansible.builtin.template:
+    src: start_monitor.sh.j2
+    dest: "{{ termux_home }}/start_monitor.sh"
+    mode: "0755"
+
+- name: Termux:Boot autostart
+  when: phone_monitor_autostart | bool
+  block:
+    - name: Create ~/.termux/boot
+      ansible.builtin.file:
+        path: "{{ termux_home }}/.termux/boot"
+        state: directory
+        mode: "0700"
+
+    - name: Boot hook (keeps a wake lock so Android doesn't sleep the services)
+      ansible.builtin.copy:
+        dest: "{{ termux_home }}/.termux/boot/10-homelab-monitor.sh"
+        mode: "0755"
+        content: |
+          #!/data/data/com.termux/files/usr/bin/sh
+          termux-wake-lock
+          {{ termux_home }}/start_monitor.sh
+
+- name: (Re)start the monitor
+  ansible.builtin.command: "{{ termux_home }}/start_monitor.sh"
+  register: monitor_run
+  changed_when: true
+
+- name: Report
+  ansible.builtin.debug:
+    msg:
+      - "{{ monitor_run.stdout_lines }}"
+      - "Open http://{{ ansible_host }}:{{ phone_monitor_port }}/monitor/"

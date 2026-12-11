@@ -1,0 +1,10 @@
+# Termux specifics shared by every phone.
+ansible_port: 8022
+ansible_connection: ssh
+ansible_python_interpreter: /data/data/com.termux/files/usr/bin/python
+ansible_remote_tmp: /data/data/com.termux/files/home/.ansible/tmp
+# Keep the SSH session alive over Wi-Fi and don't stall on new host keys.
+ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ConnectTimeout=60"
+
+termux_prefix: /data/data/com.termux/files/usr
+termux_home: /data/data/com.termux/files/home

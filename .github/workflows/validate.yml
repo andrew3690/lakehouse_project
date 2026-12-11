@@ -1,0 +1,51 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kustomize and kubeconform
+        run: |
+          curl -sSfL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz" | tar xz -C /usr/local/bin
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz" | tar xz -C /usr/local/bin kubeconform
+      - name: Render with example config and validate
+        run: |
+          cp config/homelab.env.example config/homelab.env
+          scripts/homelabctl render > rendered.yaml
+          if grep -n '\${HOMELAB_' rendered.yaml; then echo "Unsubstituted variable"; exit 1; fi
+          kubeconform -strict -summary rendered.yaml
+          kubeconform -strict -summary kubernetes/secrets/secrets.example.yaml
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install ansible-core
+      - name: Syntax check every playbook
+        working-directory: ansible
+        run: for p in playbooks/*.yml; do ansible-playbook --syntax-check "$p"; done
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning scripts/homelabctl lakehouse/start_workspace.sh
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block obvious plaintext passwords in manifests
+        run: |
+          # Every password/key must come from a Secret, never a literal value.
+          if grep -rnE -A1 '(PASSWORD|PASS|SECRET_KEY|AUTHKEY|API_KEY)"?$' kubernetes/apps | grep -E '^\S+-[0-9]+-\s+value:'; then
+            echo "A secret-looking env var has a literal value. Use secretKeyRef."; exit 1
+          fi

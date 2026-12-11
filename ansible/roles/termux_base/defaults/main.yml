@@ -1,0 +1,3 @@
+# Point Termux at the official mirror (was fix_repo.yml). Turn on when `pkg update` breaks.
+termux_fix_repo: false
+termux_base_packages: [git, htop, neofetch, vim, nano, tree, openssh, rsync, python, openjdk-17, termux-services]

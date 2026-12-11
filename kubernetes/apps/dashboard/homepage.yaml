@@ -1,0 +1,67 @@
+# Homepage dashboard: http://${HOMELAB_SERVER_IP}/
+# Config files live in ./config and are shipped as a ConfigMap (see kustomization.yaml),
+# so the pod no longer depends on where this repo is checked out.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+  labels:
+    app: homepage
+    homelab/profile: core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: homepage
+  template:
+    metadata:
+      labels:
+        app: homepage
+    spec:
+      serviceAccountName: homepage-sa
+      containers:
+      - name: homepage
+        image: ghcr.io/gethomepage/homepage:latest
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: HOMEPAGE_VAR_K8S_IN_CLUSTER
+          value: "true"
+        # Allow access from any host name (LAN IP, Tailscale, localhost).
+        - name: HOMEPAGE_ALLOWED_HOSTS
+          value: "*"
+        # Used as {{HOMEPAGE_VAR_HOST_IP}} in config/services.yaml
+        - name: HOMEPAGE_VAR_HOST_IP
+          value: "${HOMELAB_SERVER_IP}"
+        envFrom:
+        - secretRef:
+            name: homepage-secrets
+        volumeMounts:
+        # One subPath mount per file keeps /app/config writable for logs.
+        - { name: config, mountPath: /app/config/settings.yaml,   subPath: settings.yaml }
+        - { name: config, mountPath: /app/config/services.yaml,   subPath: services.yaml }
+        - { name: config, mountPath: /app/config/widgets.yaml,    subPath: widgets.yaml }
+        - { name: config, mountPath: /app/config/bookmarks.yaml,  subPath: bookmarks.yaml }
+        - { name: config, mountPath: /app/config/kubernetes.yaml, subPath: kubernetes.yaml }
+        - { name: config, mountPath: /app/config/docker.yaml,     subPath: docker.yaml }
+        - { name: config, mountPath: /app/config/proxmox.yaml,    subPath: proxmox.yaml }
+        - { name: config, mountPath: /app/config/custom.css,      subPath: custom.css }
+        - { name: config, mountPath: /app/config/custom.js,       subPath: custom.js }
+      volumes:
+      - name: config
+        configMap:
+          name: homepage-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: homepage
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000

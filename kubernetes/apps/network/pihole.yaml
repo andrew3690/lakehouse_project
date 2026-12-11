@@ -1,0 +1,85 @@
+# Pi-hole: LAN DNS + ad blocking.
+# Web UI: http://${HOMELAB_SERVER_IP}:8081/admin
+# Password comes from the `pihole-secrets` Secret (see kubernetes/secrets/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pihole
+  labels:
+    app: pihole
+    homelab/profile: core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pihole
+  template:
+    metadata:
+      labels:
+        app: pihole
+    spec:
+      containers:
+      - name: pihole
+        image: pihole/pihole:latest
+        env:
+        - name: TZ
+          value: "${HOMELAB_TZ}"
+        # Pi-hole v5 reads WEBPASSWORD, v6 reads FTLCONF_webserver_api_password.
+        - name: WEBPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pihole-secrets
+              key: WEBPASSWORD
+        - name: FTLCONF_webserver_api_password
+          valueFrom:
+            secretKeyRef:
+              name: pihole-secrets
+              key: WEBPASSWORD
+        - name: VIRTUAL_HOST
+          value: "${HOMELAB_SERVER_IP}"
+        ports:
+        - containerPort: 53
+          name: dns
+          protocol: UDP
+        - containerPort: 53
+          name: dns-tcp
+          protocol: TCP
+        - containerPort: 80
+          name: web
+          protocol: TCP
+        volumeMounts:
+        - name: etc-pihole
+          mountPath: /etc/pihole
+        - name: etc-dnsmasq
+          mountPath: /etc/dnsmasq.d
+      volumes:
+      - name: etc-pihole
+        hostPath:
+          path: ${HOMELAB_DATA_DIR}/network/pihole/etc-pihole
+          type: DirectoryOrCreate
+      - name: etc-dnsmasq
+        hostPath:
+          path: ${HOMELAB_DATA_DIR}/network/pihole/etc-dnsmasq.d
+          type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pihole-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: pihole
+  ports:
+    - protocol: UDP
+      port: 53
+      targetPort: 53
+      name: dns-udp
+    - protocol: TCP
+      port: 53
+      targetPort: 53
+      name: dns-tcp
+    - protocol: TCP
+      port: 8081      # external port (browser)
+      targetPort: 80  # container port
+      name: web

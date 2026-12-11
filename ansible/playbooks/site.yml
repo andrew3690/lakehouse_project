@@ -1,0 +1,6 @@
+---
+# Everything, in order.
+- name: Server
+  ansible.builtin.import_playbook: server.yml
+- name: Phones
+  ansible.builtin.import_playbook: phones.yml

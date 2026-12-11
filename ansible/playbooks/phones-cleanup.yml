@@ -1,0 +1,35 @@
+---
+# Free the phones: stop every Java process (Spark, old Minecraft) and the playit tunnel.
+- name: Reset phones (stop heavy services)
+  hosts: phones
+  gather_facts: false
+
+  tasks:
+    - name: Stop Java processes
+      ansible.builtin.command: pkill java
+      register: cleanup_java
+      failed_when: false
+      changed_when: cleanup_java.rc == 0
+
+    - name: Stop the playit tunnel
+      ansible.builtin.command: pkill playit
+      register: cleanup_playit
+      failed_when: false
+      changed_when: cleanup_playit.rc == 0
+
+    - name: Wipe orphaned screen sessions
+      ansible.builtin.command: screen -wipe
+      failed_when: false
+      changed_when: false
+
+    - name: Load now
+      ansible.builtin.command: uptime
+      register: cleanup_uptime
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "Java stopped: {{ 'yes' if cleanup_java.rc == 0 else 'was not running' }}"
+          - "Tunnel stopped: {{ 'yes' if cleanup_playit.rc == 0 else 'was not running' }}"
+          - "{{ cleanup_uptime.stdout }}"

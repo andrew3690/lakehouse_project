@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metastore-db
+  labels:
+    homelab/profile: core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: metastore-db
+  template:
+    metadata:
+      labels:
+        app: metastore-db
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:13
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: lakehouse-secrets
+              key: POSTGRES_PASSWORD
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: db-storage
+      volumes:
+      - name: db-storage
+        hostPath:
+          path: ${HOMELAB_DATA_DIR}/lakehouse/postgres
+          type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metastore-service
+spec:
+  type: LoadBalancer # exposed on <server>:5432 for CloudBeaver / local tools
+  selector:
+    app: metastore-db
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432

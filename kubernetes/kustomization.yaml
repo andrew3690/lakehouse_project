@@ -1,0 +1,12 @@
+# Everything that runs on the homelab server's k3s cluster.
+# Don't `kubectl apply -k` this directly: the manifests contain ${HOMELAB_*}
+# placeholders. Use `scripts/homelabctl apply` (renders + substitutes + applies).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - apps/network
+  - apps/dashboard
+  - apps/media
+  - apps/games
+  - apps/lakehouse
+  - apps/devtools

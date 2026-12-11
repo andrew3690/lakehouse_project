@@ -1,0 +1,1 @@
+termux_data_tools_pip: [requests, beautifulsoup4, scrapy, parsel, tqdm]

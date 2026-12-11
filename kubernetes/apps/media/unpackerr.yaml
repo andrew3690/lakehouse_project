@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unpackerr
+  labels:
+    homelab/profile: media
+    app: unpackerr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: unpackerr
+  template:
+    metadata:
+      labels:
+        app: unpackerr
+    spec:
+      containers:
+      - name: unpackerr
+        image: golift/unpackerr:latest
+        env:
+        - name: TZ
+          value: "${HOMELAB_TZ}"
+        # Configuração do qBittorrent
+        - name: UN_QBITTORRENT_0_URL
+          value: "http://qbittorrent-service:8080" # Nome do serviço interno do K8s
+        - name: UN_QBITTORRENT_0_USER
+          valueFrom:
+            secretKeyRef:
+              name: media-secrets
+              key: QBITTORRENT_USER
+        - name: UN_QBITTORRENT_0_PASS
+          valueFrom:
+            secretKeyRef:
+              name: media-secrets
+              key: QBITTORRENT_PASSWORD
+        - name: UN_QBITTORRENT_0_DELETE_ORIG
+          value: "false"      # Mude para true se quiser deletar o .rar após extrair
+        volumeMounts:
+        - name: media-data
+          mountPath: /data
+      volumes:
+      - name: media-data
+        hostPath:
+          path: ${HOMELAB_DATA_DIR}/media/library
+          type: DirectoryOrCreate

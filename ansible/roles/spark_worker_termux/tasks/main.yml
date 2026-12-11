@@ -1,0 +1,49 @@
+---
+# Spark worker on a phone, connected to the master in k3s
+# (was start_workers.yml + manage_modes_termux.yml).
+- name: Check for the Spark folder
+  ansible.builtin.stat:
+    path: "{{ spark_dir }}"
+  register: spark_folder
+
+- name: Download Spark (first run only)
+  ansible.builtin.shell: |
+    set -e
+    curl -fsSLO {{ spark_url }}
+    tar -xzf spark-{{ spark_version }}-bin-hadoop3.tgz
+    rm spark-{{ spark_version }}-bin-hadoop3.tgz
+  args:
+    chdir: "{{ termux_home }}"
+  when:
+    - spark_worker_state == 'started'
+    - not spark_folder.stat.exists
+  changed_when: true
+
+- name: Stop old workers (avoids duplicates)
+  ansible.builtin.shell: "pkill -f 'org.apache.spark.deploy.worker.Worker' && echo killed || true"
+  register: spark_kill
+  changed_when: "'killed' in spark_kill.stdout"
+
+- name: Start the worker
+  when: spark_worker_state == 'started'
+  block:
+    - name: Launch in the background
+      ansible.builtin.shell: |
+        export JAVA_HOME={{ spark_java_home }}
+        export SPARK_HOME={{ spark_dir }}
+        nohup $SPARK_HOME/bin/spark-class org.apache.spark.deploy.worker.Worker \
+          --cores {{ spark_cores }} \
+          --memory {{ spark_mem }} \
+          {{ spark_master_url }} > worker.log 2>&1 &
+      args:
+        chdir: "{{ spark_dir }}"
+      changed_when: true
+
+    - name: Check it is running
+      ansible.builtin.shell: "sleep 3; pgrep -f 'org.apache.spark.deploy.worker.Worker'"
+      register: spark_pid
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "Worker running (PID {{ spark_pid.stdout }}) -> {{ spark_master_url }} ({{ spark_cores }} cores, {{ spark_mem }})"

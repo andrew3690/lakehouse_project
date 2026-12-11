@@ -1,0 +1,20 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# {{ ansible_managed }}
+# Starts Glances (localhost only) and Nginx in front of it.
+BIN="{{ termux_prefix }}/bin"
+
+echo "1. Stopping old processes..."
+"$BIN/pkill" -9 -f glances > /dev/null 2>&1
+"$BIN/pkill" nginx > /dev/null 2>&1
+"$BIN/screen" -wipe > /dev/null 2>&1
+
+echo "2. Starting Glances..."
+"$BIN/screen" -dmS monitor "$BIN/glances" -w -B 127.0.0.1 -p {{ glances_port }}
+
+echo "3. Starting Nginx..."
+"$BIN/nginx"
+
+sleep 4
+echo "4. Running processes:"
+"$BIN/pgrep" -a -f glances
+"$BIN/pgrep" -a nginx

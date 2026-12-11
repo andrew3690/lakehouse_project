@@ -1,0 +1,15 @@
+---
+# Base setup + monitoring for every phone.
+#   ansible-playbook playbooks/phones.yml
+#   ansible-playbook playbooks/phones.yml --tags data-tools   # optional crawling toolbox
+#   ansible-playbook playbooks/phones.yml -e termux_fix_repo=true  # when `pkg update` is broken
+- name: Phones (Termux)
+  hosts: phones
+  gather_facts: false # much faster on phones
+  roles:
+    - role: termux_base
+      tags: [base]
+    - role: phone_monitor
+      tags: [monitor]
+    - role: termux_data_tools
+      tags: [never, data-tools]

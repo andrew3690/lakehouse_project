@@ -1,19 +1,19 @@
-# --- 1. Credenciais e Segredos (CRÍTICO) ---
+# --- 1. Secrets & local config (this repo is PUBLIC) ---
 .env
 **/.env
+config/homelab.env
+kubernetes/secrets/*.yaml
+!kubernetes/secrets/*.example.yaml
 *.pem
 *.key
+*.age
 id_rsa
 id_rsa.pub
 kubeconfig
-secrets.yaml
-/home/coder/project/infrastructure/android-cluster/inventory
 
-# --- 2. Python & Ambiente Virtual ---
+# --- 2. Python ---
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
 venv_312/
 venv/
 .venv/
@@ -22,35 +22,29 @@ env/
 dist/
 build/
 
-# --- 3. Spark & Metastore Local ---
+# --- 3. Spark & local metastore ---
 spark/
 spark-warehouse/
 metastore_db/
 derby.log
 *.log
+*.jar
 
-# --- 4. Jupyter Notebooks ---
+# --- 4. Jupyter ---
 .ipynb_checkpoints/
-*/.ipynb_checkpoints/
 
-# --- 5. Arquivos de IDE e Sistema ---
+# --- 5. IDE / OS ---
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-# --- 6. Dados Temporários/Logs ---
 *.tmp
-worker.log
-worker_pc.log
-worker_pc_ip.log	
+*.bkp
+.$*
 
-# -- 7. Drivers Desncessários --
-postgresql-42.6.0.jar
+# --- 6. App data (lives in HOMELAB_DATA_DIR on the server, never in git) ---
+*_data/
 
-# -- 8. Integração de ferramentas de IA retiradas --
+# --- 7. Removed AI tool folders ---
 .zencoder/
 .zenflow/
-
-#-- 9. Arquivos de Armazenamento dos Serviços
-*_data/
