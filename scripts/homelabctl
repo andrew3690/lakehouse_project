@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# homelabctl - one entry point for the homelab.
+# Replaces the old set_mode.sh and manage_server_mode.sh.
+#
+#   homelabctl apply [stack]       render kubernetes/ (or one stack) and apply it
+#   homelabctl render [stack]      print the rendered manifests (dry run)
+#   homelabctl secrets             apply kubernetes/secrets/secrets.yaml
+#   homelabctl mode <profile>...   turn the listed profiles on, every other one off
+#                                  profiles: dev media games | all
+#   homelabctl start|stop <app>    scale a single deployment to 1 / 0
+#   homelabctl workers start|stop  start/stop the Spark workers on the phones
+#   homelabctl images              build the lakehouse image and import it into k3s
+#   homelabctl status              deployments with their profile and replicas
+#
+# Profiles are the `homelab/profile` label on each Deployment.
+# `core` (DNS, VPN, dashboard, storage) is never switched off by `mode`.
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG_FILE="${HOMELAB_CONFIG:-$REPO_DIR/config/homelab.env}"
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/homelab/mode"
+KUBECTL="${KUBECTL:-kubectl}"
+PROFILES=(dev media games)
+STACKS=(network dashboard media games lakehouse devtools)
+# shellcheck disable=SC2016 # literal list for envsubst, not expanded here
+SUBST_VARS='${HOMELAB_SERVER_IP} ${HOMELAB_LAN_CIDR} ${HOMELAB_DATA_DIR} ${HOMELAB_REPO_DIR} ${HOMELAB_TZ}'
+
+GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC='\033[0m'
+log()  { echo -e "${GREEN}[homelab]${NC} $*"; }
+warn() { echo -e "${YELLOW}[homelab]${NC} $*" >&2; }
+die()  { echo -e "${RED}[homelab] $*${NC}" >&2; exit 1; }
+
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+load_config() {
+  [[ -f "$CONFIG_FILE" ]] || die "Missing $CONFIG_FILE. Copy config/homelab.env.example and edit it."
+  set -a
+  # shellcheck source=/dev/null
+  source "$CONFIG_FILE"
+  set +a
+  export HOMELAB_REPO_DIR="${HOMELAB_REPO_DIR:-$REPO_DIR}"
+  local v
+  for v in HOMELAB_SERVER_IP HOMELAB_LAN_CIDR HOMELAB_DATA_DIR HOMELAB_TZ; do
+    [[ -n "${!v:-}" ]] || die "$v is not set in $CONFIG_FILE"
+  done
+}
+
+kustomize_build() {
+  if command -v kustomize >/dev/null 2>&1; then kustomize build "$1"
+  else "$KUBECTL" kustomize "$1"; fi
+}
+
+render() {
+  local target="$REPO_DIR/kubernetes"
+  if [[ -n "${1:-}" ]]; then
+    [[ " ${STACKS[*]} " == *" $1 "* ]] || die "Unknown stack '$1'. Stacks: ${STACKS[*]}"
+    target="$REPO_DIR/kubernetes/apps/$1"
+  fi
+  load_config
+  command -v envsubst >/dev/null || die "envsubst not found (apt install gettext-base)"
+  kustomize_build "$target" | envsubst "$SUBST_VARS"
+}
+
+# Print "namespace name" for every Deployment matching a label selector.
+deployments() {
+  "$KUBECTL" get deploy -A -l "$1" \
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}'
+}
+
+scale_selector() {
+  local selector=$1 replicas=$2 ns name
+  while read -r ns name; do
+    [[ -n "$name" ]] || continue
+    echo "  $name -> $replicas"
+    "$KUBECTL" -n "$ns" scale deploy "$name" --replicas="$replicas" >/dev/null
+  done < <(deployments "$selector")
+}
+
+ansible_run() {
+  # Optional: HOMELAB_VENV=/path/to/venv in config/homelab.env if Ansible lives in a virtualenv.
+  if ! command -v ansible-playbook >/dev/null 2>&1 && [[ -f "${HOMELAB_VENV:-}/bin/activate" ]]; then
+    # shellcheck source=/dev/null
+    source "$HOMELAB_VENV/bin/activate"
+  fi
+  command -v ansible-playbook >/dev/null 2>&1 || { warn "ansible-playbook not found; skipping phones."; return 0; }
+  ( cd "$REPO_DIR/ansible" && ansible-playbook "$@" ) || warn "Ansible run failed (phones offline?). Continuing."
+}
+
+workers() {
+  case "${1:-}" in
+    start) log "Starting Spark workers on the phones..."
+           ansible_run playbooks/spark-workers.yml -e spark_worker_state=started ;;
+    stop)  log "Stopping Spark workers on the phones..."
+           ansible_run playbooks/spark-workers.yml -e spark_worker_state=stopped ;;
+    *) die "Usage: homelabctl workers start|stop" ;;
+  esac
+}
+
+set_mode() {
+  [[ $# -gt 0 ]] || die "Usage: homelabctl mode <dev|media|games>... | all"
+  local wanted=("$@") p
+  [[ "$1" == "all" ]] && wanted=("${PROFILES[@]}")
+  for p in "${wanted[@]}"; do
+    [[ " ${PROFILES[*]} " == *" $p "* ]] || die "Unknown profile '$p'. Profiles: ${PROFILES[*]} all"
+  done
+  for p in "${PROFILES[@]}"; do
+    if [[ " ${wanted[*]} " == *" $p "* ]]; then
+      log "Profile ${p}: ON"
+      scale_selector "homelab/profile=$p,homelab/autostart!=false" 1
+    else
+      log "Profile ${p}: off"
+      scale_selector "homelab/profile=$p" 0
+    fi
+  done
+  if [[ -z "${HOMELAB_SKIP_WORKERS:-}" ]]; then
+    if [[ " ${wanted[*]} " == *" dev "* ]]; then workers start; else workers stop; fi
+  fi
+  mkdir -p "$(dirname "$STATE_FILE")"
+  echo "${wanted[*]}" > "$STATE_FILE"
+  log "Mode saved: ${wanted[*]}  (check with: homelabctl status)"
+}
+
+cmd_apply() {
+  local manifests
+  manifests="$(render "${1:-}")"
+  log "Applying ${1:-all stacks}..."
+  "$KUBECTL" apply -f - <<<"$manifests"
+  if [[ -f "$STATE_FILE" ]]; then
+    # `apply` resets replicas to the manifest defaults; restore the chosen mode.
+    # Phone workers are left alone here; use `homelabctl workers start|stop`.
+    # shellcheck disable=SC2046
+    HOMELAB_SKIP_WORKERS=1 set_mode $(cat "$STATE_FILE")
+  fi
+}
+
+cmd_secrets() {
+  local f="$REPO_DIR/kubernetes/secrets/secrets.yaml"
+  [[ -f "$f" ]] || die "Missing $f. Copy secrets.example.yaml next to it and fill it in."
+  grep -q 'CHANGE_ME' "$f" && die "$f still contains CHANGE_ME placeholders."
+  "$KUBECTL" create namespace data-ops --dry-run=client -o yaml | "$KUBECTL" apply -f -
+  "$KUBECTL" apply -f "$f"
+}
+
+cmd_images() {
+  local tag="lakehouse-spark:v1"
+  log "Building $tag..."
+  docker build -t "$tag" "$REPO_DIR/lakehouse/images/spark"
+  log "Importing $tag into k3s containerd (pods use imagePullPolicy: Never)..."
+  docker save "$tag" | sudo k3s ctr images import -
+}
+
+cmd_status() {
+  "$KUBECTL" get deploy -A -L homelab/profile,homelab/stack
+  [[ -f "$STATE_FILE" ]] && log "Current mode: $(cat "$STATE_FILE")"
+  return 0
+}
+
+case "${1:-}" in
+  apply)   shift; cmd_apply "${1:-}" ;;
+  render)  shift; render "${1:-}" ;;
+  secrets) cmd_secrets ;;
+  mode)    shift; set_mode "$@" ;;
+  start)   [[ -n "${2:-}" ]] || die "Usage: homelabctl start <deployment>"; scale_selector "app=$2" 1 ;;
+  stop)    [[ -n "${2:-}" ]] || die "Usage: homelabctl stop <deployment>";  scale_selector "app=$2" 0 ;;
+  workers) shift; workers "${1:-}" ;;
+  images)  cmd_images ;;
+  status)  cmd_status ;;
+  -h|--help|help|"") usage 0 ;;
+  *) usage 1 ;;
+esac

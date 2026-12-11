@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      homelab/stack: media
+resources:
+  - jellyfin.yaml
+  - qbittorrent.yaml
+  - sonarr.yaml
+  - prowlarr.yaml
+  - unpackerr.yaml

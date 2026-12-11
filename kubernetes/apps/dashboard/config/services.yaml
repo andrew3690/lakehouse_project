@@ -1,0 +1,100 @@
+---
+# Homepage services. {{HOMEPAGE_VAR_*}} values come from the Deployment env
+# (kubernetes/apps/dashboard/homepage.yaml) and the `homepage-secrets` Secret.
+# Status dots use the Kubernetes integration: namespace + pod label selector.
+- Media Center:
+    - Jellyfin:
+        icon: jellyfin.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8096
+        description: Streaming
+        namespace: default
+        app: jellyfin
+        podSelector: app=jellyfin
+
+    - Sonarr:
+        icon: sonarr.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8989
+        description: Series
+        namespace: default
+        app: sonarr
+        podSelector: app=sonarr
+        widget:
+          type: sonarr
+          url: http://sonarr-service:8989
+          key: "{{HOMEPAGE_VAR_SONARR_API_KEY}}" # Sonarr > Settings > General
+
+    - Prowlarr:
+        icon: prowlarr.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:9696
+        description: Indexers
+        namespace: default
+        app: prowlarr
+        podSelector: app=prowlarr
+
+    - qBittorrent:
+        icon: qbittorrent.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:30803
+        description: Downloads
+        widget:
+          type: qbittorrent
+          url: http://qbittorrent-service:8080
+          username: "{{HOMEPAGE_VAR_QBITTORRENT_USER}}"
+          password: "{{HOMEPAGE_VAR_QBITTORRENT_PASSWORD}}"
+
+- Data & Dev:
+    - Jupyter Lab:
+        icon: jupyter.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8888
+        description: Data Science
+        namespace: default
+        app: jupyter-lakehouse
+        podSelector: app=jupyter-lakehouse
+
+    - Spark Master:
+        icon: apache-spark.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:30080
+        description: Cluster Manager
+        namespace: default
+        app: spark-master
+        podSelector: app=spark-master
+
+    - MinIO:
+        icon: minio.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:9001
+        description: S3 Storage
+        namespace: data-ops
+        app: minio
+        podSelector: app=minio
+
+    - VS Code:
+        icon: vscode.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8443
+        description: Code Server
+        namespace: default
+        app: vscode-server
+        podSelector: app=vscode-server
+
+    - CloudBeaver:
+        icon: cloudbeaver.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8978
+        description: Database UI
+        namespace: default
+        app: cloudbeaver
+        podSelector: app=cloudbeaver
+
+- Infrastructure:
+    - Pi-hole:
+        icon: pi-hole.png
+        href: http://{{HOMEPAGE_VAR_HOST_IP}}:8081/admin
+        widget:
+          type: pihole
+          url: http://pihole-service:8081
+          key: "{{HOMEPAGE_VAR_PIHOLE_API_KEY}}" # optional
+
+- Games:
+    - Minecraft:
+        icon: minecraft.png
+        description: "{{HOMEPAGE_VAR_HOST_IP}}:25565 (or the server's Tailscale IP)"
+        widget:
+          type: minecraft
+          url: udp://minecraft-service:25565

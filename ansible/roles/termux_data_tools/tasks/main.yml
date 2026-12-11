@@ -1,0 +1,33 @@
+---
+# Python data/crawling toolbox on the phones (was setup_data_node.yml).
+- name: Install build dependencies
+  ansible.builtin.command: pkg install -y tur-repo python-pip libxml2 libxslt clang make libjpeg-turbo
+  register: data_deps
+  changed_when: "'Setting up' in data_deps.stdout"
+
+- name: Install numpy and pandas from Termux packages (much faster than pip)
+  ansible.builtin.command: pkg install -y python-numpy python-pandas
+  register: data_np
+  changed_when: "'Setting up' in data_np.stdout"
+
+- name: Install crawling libraries with pip
+  ansible.builtin.command: "pip install {{ termux_data_tools_pip | join(' ') }}"
+  register: data_pip
+  changed_when: "'Successfully installed' in data_pip.stdout"
+
+- name: Create projects folder
+  ansible.builtin.file:
+    path: "{{ termux_home }}/data_projects"
+    state: directory
+    mode: "0755"
+
+- name: Check versions
+  ansible.builtin.shell: |
+    python -c "import pandas; print(f'Pandas: {pandas.__version__}')"
+    python -c "import scrapy; print(f'Scrapy: {scrapy.__version__}')"
+  register: data_versions
+  changed_when: false
+
+- name: Report
+  ansible.builtin.debug:
+    msg: "{{ data_versions.stdout_lines }}"

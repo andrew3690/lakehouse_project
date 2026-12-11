@@ -1,0 +1,8 @@
+# Derived from the inventory so there's exactly one place to change the server IP.
+homelab_server_ip: "{{ hostvars[groups['server'][0]].ansible_host }}"
+homelab_tz: America/Sao_Paulo
+
+# Spark master runs in k3s on the server and is exposed on NodePort 30077
+# (kubernetes/apps/lakehouse/spark-master.yaml).
+spark_version: "3.5.0"
+spark_master_url: "spark://{{ homelab_server_ip }}:30077"

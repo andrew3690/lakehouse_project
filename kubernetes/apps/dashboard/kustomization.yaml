@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      homelab/stack: dashboard
+resources:
+  - homepage-rbac.yaml
+  - homepage.yaml
+# Changing any file in ./config changes the ConfigMap name hash,
+# which rolls the Homepage pod automatically on the next apply.
+configMapGenerator:
+  - name: homepage-config
+    files:
+      - config/settings.yaml
+      - config/services.yaml
+      - config/widgets.yaml
+      - config/bookmarks.yaml
+      - config/kubernetes.yaml
+      - config/docker.yaml
+      - config/proxmox.yaml
+      - config/custom.css
+      - config/custom.js

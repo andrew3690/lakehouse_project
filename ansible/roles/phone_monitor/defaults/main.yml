@@ -1,0 +1,4 @@
+phone_monitor_port: 8080
+glances_port: 61208
+# Start the monitor when the phone boots. Needs the Termux:Boot app installed and opened once.
+phone_monitor_autostart: true

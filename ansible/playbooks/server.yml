@@ -1,0 +1,7 @@
+---
+# Prepare the 24/7 server (new PC): k3s + tools.
+#   ansible-playbook playbooks/server.yml -K
+- name: Homelab server
+  hosts: server
+  roles:
+    - k3s_server

@@ -1,0 +1,9 @@
+---
+# Start or stop the Spark workers on the phones (homelabctl calls this).
+#   ansible-playbook playbooks/spark-workers.yml                               # start
+#   ansible-playbook playbooks/spark-workers.yml -e spark_worker_state=stopped # stop
+- name: Spark workers on the phones
+  hosts: phones
+  gather_facts: false
+  roles:
+    - spark_worker_termux
