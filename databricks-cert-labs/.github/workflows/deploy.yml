@@ -1,0 +1,42 @@
+# Lab 5.3 — o bundle em um pipeline de CI (opcional)
+#
+# validate em todo pull request; deploy -t prod no merge para main.
+# Secrets no GitHub (Settings > Secrets and variables > Actions):
+#   DATABRICKS_HOST  = https://<seu-workspace>.cloud.databricks.com
+#   DATABRICKS_TOKEN = token pessoal (se o Free Edition não liberar, fique só com o YAML)
+#
+# Só funciona com este arquivo na RAIZ do repositório (cert-databricks-labs).
+
+name: bundle-ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+defaults:
+  run:
+    working-directory: labs/05_cicd/cert_orders_bundle
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t dev
+
+  deploy:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+      - run: databricks bundle deploy -t prod
